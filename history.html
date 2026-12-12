@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>譜面の更新履歴 | 不放逸</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="display.css">
+  <script type="module" src="history.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <nav class="site-nav shell" aria-label="メインナビゲーション">
+    <a class="brand" href="./"><span class="brand-mark">卍</span><span class="brand-text">不放逸</span></a>
+    <div class="nav-links">
+      <a class="nav-link" href="./">難易度表</a>
+      <a class="nav-link" href="changelog.html">更新履歴</a>
+      <a class="nav-link" href="guide.html" title="Userscriptの使い方">使い方</a>
+      <a class="nav-link nav-link-primary" href="https://raw.githubusercontent.com/monsta-bms/appamada-tools/main/dist/appamada_bmsir_submit.user.js">userscriptの導入</a>
+    </div>
+  </nav>
+</header>
+
+<main class="guide-main history">
+  <div class="guide-hero history-heading">
+    <h1>譜面の更新履歴</h1>
+    <a href="changelog.html">サイトの更新履歴を見る →</a>
+  </div>
+  <section class="guide-section trend" aria-labelledby="trend-heading">
+    <div class="history-heading">
+      <h2 id="trend-heading">登録総数</h2>
+      <span id="graph-summary"></span>
+    </div>
+    <div id="graph"></div>
+    <p id="graph-note">月曜から日曜までの各週で、最後に確認した譜面数です。</p>
+  </section>
+  <section class="changes" aria-labelledby="event-heading">
+    <div class="history-heading">
+      <h2 id="event-heading">譜面ごとの変更</h2>
+      <input type="search" id="event-query" aria-label="曲名・MD5で検索" placeholder="曲名・MD5で検索" disabled>
+    </div>
+    <p>変更を確認した月ごとに表示しています。実際の変更日とは異なる場合があります。</p>
+    <p id="history-state" role="status">履歴を読み込んでいます…</p>
+    <div id="events"></div>
+  </section>
+</main>
+<footer class="site-footer shell">不放逸 — 譜面の更新履歴</footer>
+</body>
+</html>

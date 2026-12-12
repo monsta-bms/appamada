@@ -1,185 +1,136 @@
-import {loadTable,status} from "./data.js";
-import {addedDay,clean,dayJST,summarize,validMd5} from "./table-core.js";
+import {loadTable} from "./data.js";
+import {clean,validMd5,weeklyTotals,monthlyChanges,summarize} from "./table-core.js";
 
 const $=id=>document.getElementById(id);
 const num=n=>n.toLocaleString("ja-JP");
-const el=(tag,text="",cls="")=>{
+function el(tag,text="",cls=""){
   const n=document.createElement(tag);
   n.textContent=text;
-  n.className=cls;
+  if(cls)n.className=cls;
   return n;
-};
-const kind=([,from,to])=>!from?"add":!to?"remove":"move";
-const labels={add:"追加",remove:"削除",move:"変更"};
-let points=[],names,months,events=[],offset=0;
-let lineMode=false;
-const typeButtons=document.querySelectorAll(".graph-types button");
-try { lineMode=localStorage.getItem("appamada.chartType")==="line"; } catch {}
-function updateType(){
-  for(const b of typeButtons)b.setAttribute("aria-pressed",String(b.value===(lineMode?"line":"bar")));
 }
-updateType();
-for(const button of typeButtons)button.onclick=()=>{
-  if(lineMode===(button.value==="line"))return;
-  lineMode=button.value==="line";
-  updateType();
-  try { localStorage.setItem("appamada.chartType",button.value); } catch {}
-  if(months)graph();
-};
+function svg(tag,attrs,text=""){
+  const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const [key,value] of Object.entries(attrs))n.setAttribute(key,value);
+  n.textContent=text;
+  return n;
+}
 
-function more() {
-  for(const item of events.slice(offset,offset+50)){
-    const [id,from,to,period]=item;
-    const li=el("li");
-    if(period)li.append(el("small",period));
-    const title=el("a",names.get(id)||id);
-    if(validMd5(id))title.href="https://bms-ir.org/new/song?songmd5="+id;
-    title.target="_blank";title.rel="noreferrer noopener";
-    li.append(el("span",labels[kind(item)],"event-type "+kind(item)),
-      el("span",[from,to].filter(Boolean).map(l=>"卍"+l).join(" → ")),title);
-    $("events").append(li);
+const graph=$("graph"),query=$("event-query");
+let points=[],weeks=[],names=new Map();
+
+function drawGraph(){
+  if(!weeks.length)return;
+  const width=graph.clientWidth;
+  if(width<150)return;
+  const left=54,right=width-23,top=25,bottom=185;
+  const first=Date.parse(weeks[0].week),weekMs=7*86400000;
+  const span=(Date.parse(weeks.at(-1).week)-first)/weekMs;
+  const x=i=>span?left+i*(right-left)/span:(left+right)/2;
+  const totals=weeks.map(w=>w.total);
+  const min=Math.min(...totals),max=Math.max(...totals);
+  const rough=Math.max(1,(max-min)/4);
+  const base=10**Math.floor(Math.log10(rough));
+  const step=Math.ceil(rough/base)*base;
+  const low=Math.max(0,Math.floor(min/step)*step-(min===max?step:0));
+  const high=Math.ceil(max/step)*step+(min===max?step:0);
+  const y=n=>bottom-(n-low)/(high-low)*(bottom-top);
+  const plot=svg("svg",{width:"100%",height:220,role:"img",
+    "aria-label":weeks.map(w=>w.date+" "+num(w.total)+"譜面").join("、")});
+  for(let n=low;n<=high;n+=step){
+    plot.append(svg("line",{x1:left,y1:y(n),x2:right,y2:y(n),class:"grid"}),
+      svg("text",{x:left-8,y:y(n)+4,"text-anchor":"end"},num(n)));
   }
-  offset+=50;
-  $("more").hidden=events.length<=offset;
-}
-function detail(){
-  const i=Number($("period").value);
-  if(!points[i])return;
-  const query=clean($("event-query").value);
-  for(const b of $("graph").querySelectorAll("button"))b.setAttribute("aria-pressed",String(!query&&b.value===String(i)));
-  $("period").disabled=Boolean(query);
-  const terms=query.split(/\s+/);
-  const changes=query ? points.flatMap((p,index)=>p.changes
-    .filter(([id])=>terms.every(t=>clean((names.get(id)||"")+" "+id).includes(t)))
-    .map(item=>[...item,range(index)])).reverse() : points[i].changes;
-  const k=$("kind").value;
-  events=changes.filter(c=>!k||kind(c)===k);
-  const {add,remove,move}=summarize(changes);
-  $("tally").textContent=(query?"全期間　":"")+"追加 "+num(add)+"　削除 "+num(remove)+"　難易度変更 "+num(move)+(events.length?"":"　該当なし");
-  offset=0;
-  $("events").replaceChildren();
-  more();
-}
-function range(i) {
-  const d=points[i].date;
-  if (!i)return d+"（基準）";
-  return points[i-1].date+" → "+d;
-}
-// Each date owns the two half-segments next to its point. The shared
-// midpoint keeps the line continuous across flexible, clickable columns.
-function drawLine(column,series,index,down=false){
-  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
-  svg.setAttribute("viewBox","0 0 100 100");
-  svg.setAttribute("preserveAspectRatio","none");
-  svg.setAttribute("aria-hidden","true");
-  const y=series[index];
-  const path=document.createElementNS(svg.namespaceURI,"path");
-  let d=index?"M0 "+((series[index-1]+y)/2)+" L50 "+y:"M50 "+y;
-  if(index+1<series.length)d+=" L100 "+((y+series[index+1])/2);
-  path.setAttribute("d",d);
-  if(down)path.setAttribute("class","down");
-  svg.append(path);
-  const dot=el("span","","dot"+(down?" down":""));
-  dot.style.top=y+"%";
-  column.append(svg,dot);
-}
-function graph(){
-  if(!months)return;
-  const mode=$("graph-mode").value;
-  const monthly=mode==="month", delta=mode==="delta";
-  const recent=!monthly&&$("scope").value==="recent";
-  $("scope-label").hidden=monthly;
-  const data=monthly?months:points.map((p,i)=>({...p,i,...summarize(p.changes)})).slice(delta?1:0).slice(recent?(delta?-12:-13):0);
-  const target=$("graph");
-  target.replaceChildren();
-  target.classList.toggle("line-mode",lineMode);
-  target.classList.toggle("compact",lineMode&&!delta&&data.length>13);
-  $("graph-key").hidden=!lineMode||!delta;
-  const max=data.reduce((v,p)=>Math.max(v,delta?p.add:p.total,delta?p.remove:0),1);
-  const min=mode==="total"?data.reduce((v,p)=>Math.min(v,p.total),max):0;
-  const top=data.map(p=>delta?50-p.add/max*46:max===min?50:95-(p.total-min)/(max-min)*90);
-  const bottom=delta?data.map(p=>50+p.remove/max*46):[];
-  if(monthly){
-    $("graph-summary").textContent="現在も掲載中で、先頭に登録日がある譜面の内訳";
-    $("graph-note").textContent="難易度変更だけの日付、日付不明、削除済みの譜面は含みません。過去の総数や純増ではありません。記録がある月のみ表示。";
-  }else{
-    const a=points[delta?data[0].i-1:data[0].i],b=points.at(-1),n=b.total-a.total;
-    $("graph-summary").textContent=a.date+" の "+num(a.total)+" 譜面から "+b.date+" の "+num(b.total)+" 譜面へ（"+(n>0?"+":"")+num(n)+"）";
-    const scale=delta?"上が追加、下が削除。":lineMode?"縦軸は "+num(min)+"～"+num(max)+" 譜面。":"各時点の登録数。";
-    $("graph-note").textContent=scale+(lineMode?"点":"棒")+"を選ぶと下に明細が出ます。記録日ごとの比較で、日付の間隔は一定ではありません。記録の間に追加・削除の両方があった譜面は含まれません。";
+  // Use elapsed weeks for spacing, not the number of observations.
+  const ticks=Math.max(1,Math.ceil(span*5/(right-left)));
+  for(let i=0;i<=span;i+=ticks){
+    plot.append(svg("line",{x1:x(i),x2:x(i),y1:bottom,y2:bottom+5,class:"tick"}));
   }
-  for(const [index,p] of data.entries()){
-    const bar=el(monthly||!p.i?"div":"button","","bar");
-    const label=monthly?p.date:range(p.i);
-    const n=delta?p.add:p.total;
-    bar.title=label+"　"+(delta?"追加 "+p.add+" / 削除 "+p.remove:num(n)+" 譜面");
-    bar.setAttribute("aria-label",bar.title);
-    if(bar.tagName==="BUTTON"){
-      bar.value=p.i;
-      bar.onclick=()=>{
-        $("period").value=p.i;
-        $("event-query").value="";
-        $("kind").value="";
-        $("details").open=true;
-        detail();
-      };
-    }
-    const column=el("span","","column"+(delta?" delta":""));
-    function block(value,down){
-      const b=el("span","",down?"minus":"plus");
-      b.style.height=(value?Math.max(2,value/max*(delta?89:140)):0)+"px";
-      return b;
-    }
-    if(lineMode){
-      drawLine(column,top,index);
-      if(delta)drawLine(column,bottom,index,true);
-    }else{
-      column.append(block(n,false));
-      if(delta)column.append(block(p.remove,true));
-    }
-    bar.append(el("span",(delta&&n?"+":"")+num(n),"point-value"),column);
-    if(delta)bar.append(el("span",p.remove?"−"+num(p.remove):"0","minus-label"));
-    bar.append(el("span",monthly?p.date.replace("-","/"):p.date.slice(5).replace("-","/"),"axis-date"));
-    target.append(bar);
+  const dots=weeks.map(w=>{
+    const i=(Date.parse(w.week)-first)/weekMs;
+    return {...w,i,x:x(i),y:y(w.total)};
+  });
+  for(let i=1;i<dots.length;i++){
+    const a=dots[i-1],b=dots[i];
+    plot.append(svg("line",{x1:a.x,y1:a.y,x2:b.x,y2:b.y,class:b.i-a.i>1?"trend-line gap":"trend-line"}));
   }
-  target.scrollLeft=target.scrollWidth;
-  detail();
+  let nextLabel=Infinity;
+  for(const d of dots.reverse()){
+    const dot=svg("circle",{cx:d.x,cy:d.y,r:3.5});
+    dot.append(svg("title",{},d.date+"　"+num(d.total)+"譜面"));
+    plot.append(dot);
+    if(nextLabel-d.x<42)continue;
+    nextLabel=d.x;
+    const value=svg("text",{x:d.x,y:d.y-10,class:"amount"},num(d.total));
+    const date=svg("text",{x:d.x,y:bottom+22},d.date.slice(5).replace("-","/"));
+    plot.append(value,date);
+  }
+  graph.replaceChildren(plot);
 }
+new ResizeObserver(drawGraph).observe(graph);
+
+function drawChanges(){
+  const groups=monthlyChanges(points,names,query.value);
+  const fragment=document.createDocumentFragment();
+  for(const [month,changes] of groups){
+    const [year,m]=month.split("-");
+    const section=el("section","","change-month");
+    const heading=el("h3",year+"年"+Number(m)+"月");
+    const {add,move,remove}=summarize(changes);
+    heading.append(el("small","追加 "+num(add)+"　変更 "+num(move)+"　削除 "+num(remove)));
+    const list=el("ul");
+    for(const [id,from,to] of changes){
+      const row=el("li"),title=el("a",names.get(id)||id);
+      if(validMd5(id))title.href="https://bms-ir.org/new/song?songmd5="+id;
+      title.target="_blank";
+      title.rel="noopener noreferrer";
+      const kind=from===null?"add":to===null?"remove":"move";
+      const label={add:"追加",move:"変更",remove:"削除"}[kind];
+      const levels=[from,to].filter(l=>l!==null).map(l=>"卍"+l).join(" → ");
+      row.append(el("span",label,"event-type "+kind),el("span",levels),title);
+      list.append(row);
+    }
+    section.append(heading,list);
+    fragment.append(section);
+  }
+  if(!groups.size)fragment.append(el("p",clean(query.value)?"一致する譜面はありません。":"まだ変更はありません。"));
+  $("events").replaceChildren(fragment);
+}
+
 function notice(s,label,error){
-  const end=points.at(-1)?.date;
-  status($("history-state"),s,end?"履歴は "+end+" まで ・ "+label:label,error);
+  const state=$("history-state");
+  state.classList.toggle("error",Boolean(error||!weeks.length));
+  if(!weeks.length)state.textContent="履歴を読み込めませんでした。時間を置いて再読み込みしてください。";
+  else if(error)state.textContent=label;
+  else state.textContent=label==="譜面名を取得中"?"曲名を読み込んでいます…":"";
 }
 function show(s,label){
-  const selected=points[Number($("period").value)]?.date;
-  const scroll=$("graph").scrollLeft;
-  names=new Map([...Object.entries(s.former||{}),...s.rows.map(r=>[r.md5,r.title])]);
-  const grouped=new Map();
-  for(const row of s.rows){
-    const date=addedDay(row.comment);
-    if(!date||date>dayJST(Date.now()))continue;
-    const month=date.slice(0,7);
-    grouped.set(month,(grouped.get(month)||0)+1);
+  if(!s.points?.length){
+    notice(s,label,true);
+    return;
   }
-  months=[...grouped].sort(([a],[b])=>a.localeCompare(b)).map(([date,total])=>({date,total}));
-  points=s.points||[];
-  const measured=points.length>1;
-  $("details").hidden=!measured;
-  for(const o of $("graph-mode").options)o.disabled=o.value==="month"?!months.length:!measured;
-  if(measured&&!months.length&&$("graph-mode").value==="month")$("graph-mode").value="delta";
-  if(!measured)$("graph-mode").value="month";
-  const options=[];
-  for(let i=points.length-1;i>0;i--)options.push(new Option(range(i)+"　"+num(points[i].changes.length)+"件",i));
-  $("period").replaceChildren(...options);
-  const keep=points.findIndex(p=>p.date===selected);
-  const last=keep>0?keep:points.findLastIndex(p=>p.changes.length);
-  if(last>0)$("period").value=last;
-  $("event-query").disabled=!measured;
-  notice(s.historyDate?{checked:s.historyDate}:s,measured?(s.historyDate?"履歴は前回の配信分まで":label):"比較履歴を取得できないため登録月別のみ表示");
-  graph();
-  if(keep>0)$("graph").scrollLeft=scroll;
+  const nextNames=new Map(Object.entries(s.former||{}));
+  for(const row of s.rows)nextNames.set(row.md5,row.title);
+  const changed=points!==s.points;
+  if(changed){
+    points=s.points;
+    weeks=weeklyTotals(points);
+    const latest=weeks.at(-1);
+    $("graph-summary").textContent=num(latest.total)+" 譜面（"+latest.date.replaceAll("-","/")+" 時点）";
+    $("graph-note").textContent="月曜から日曜までの各週で、最後に確認した譜面数です。"+
+      (weeks.some((w,i)=>i&&Date.parse(w.week)-Date.parse(weeks[i-1].week)>7*86400000)?"破線の区間には記録のない週があります。":"");
+    drawGraph();
+  }
+  if(changed||names.size!==nextNames.size||[...nextNames].some(([id,title])=>names.get(id)!==title)){
+    names=nextNames;
+    query.disabled=false;
+    drawChanges();
+  }
+  notice(s,label);
 }
-$("period").onchange=$("kind").onchange=detail;
-$("event-query").oninput=detail;
-$("graph-mode").onchange=$("scope").onchange=graph;
-$("more").onclick=more;
+let timer;
+query.oninput=()=>{
+  clearTimeout(timer);
+  timer=setTimeout(drawChanges,90);
+};
 loadTable(show,notice,{history:true});

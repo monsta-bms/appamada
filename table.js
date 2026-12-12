@@ -10,22 +10,20 @@ const node=(tag,cls,text="")=>{
   n.textContent=text;
   return n;
 };
-let all=[], page=0;
-let pageSize=200;
-let matches=[],timer;
+let all=[],timer;
 
-function drawPage(jump=false) {
-  const start=page*pageSize;
+function drawTable(matches,totals) {
+  if(!matches.length)return message("条件に一致する譜面がありません。");
   const fragment=document.createDocumentFragment();
   let level;
-  for (const [i,r] of matches.slice(start,start+pageSize).entries()) {
+  for (const [i,r] of matches.entries()) {
     if(level!==r.level) {
       level=r.level;
       const sep=node("tr","level-divider");
       sep.id=safeId(level);
       const title=node("td","","卍"+level);
       title.colSpan=4;
-      title.append(node("span","level-count","("+totals.get(level).count+"譜面)"));
+      title.append(node("span","level-count","("+totals.get(level)+"譜面)"));
       sep.append(title);
       fragment.append(sep);
     }
@@ -42,50 +40,23 @@ function drawPage(jump=false) {
     fragment.append(tr);
   }
   body.replaceChildren(fragment);
-  if(!matches.length)message("条件に一致する譜面がありません。");
-  for(const bar of pagers) {
-    bar.hidden=matches.length<=pageSize;
-    bar.querySelector("span").textContent=(start+1)+"–"+Math.min(matches.length,start+pageSize)+" / "+matches.length.toLocaleString("ja-JP");
-    bar.firstChild.disabled=!page;
-    bar.lastChild.disabled=start+pageSize>=matches.length;
-  }
-  if(jump)pagers[0].scrollIntoView({behavior:"instant",block:"start"});
 }
-const pagers=window.appamadaBlockedReferrer?[]:[true,false].map(top=>{
-  const bar=node("div","paginator");
-  const prev=node("button","button","前へ"), next=node("button","button","次へ");
-  prev.onclick=()=>{page--;drawPage(true);};
-  next.onclick=()=>{page++;drawPage(true);};
-  bar.append(prev,node("span",""),next);
-  bar.hidden=true;
-  document.querySelector(".table-card")[top?"before":"after"](bar);
-  return bar;
-});
 function message(text){
   const tr=node("tr",""),td=node("td","table-message",text);
   td.colSpan=4;tr.append(td);body.replaceChildren(tr);
 }
 function jump(id) {
-  for(const [level,v] of totals)if(safeId(level)===id){
-    page=Math.floor(v.first/pageSize);
-    drawPage();
-    $(id)?.scrollIntoView({behavior:"instant"});
-    return;
-  }
+  const target=$(id);
+  if(target?.classList.contains("level-divider"))target.scrollIntoView({behavior:"instant"});
 }
-let totals=new Map();
-function search(keepPage=false){
+function search(){
   const opts={};
   for(const input of form.elements)if(input.id)opts[input.id]=input.type==="checkbox"?input.checked:input.value;
-  matches=filterTable(all,opts);
-  pageSize=opts.expand ? Math.max(1,matches.length) : 200;
-  totals=new Map();
-  matches.forEach((row,i)=>{
-    if(!totals.has(row.level))totals.set(row.level,{first:i,count:0});
-    totals.get(row.level).count++;
-  });
+  const matches=filterTable(all,opts);
+  const totals=new Map();
+  for(const {level} of matches)totals.set(level,(totals.get(level)||0)+1);
   nav.replaceChildren();
-  for(const [level] of totals) {
+  for(const level of totals.keys()) {
     const a=node("a","level-chip","卍"+level);
     const id=safeId(level);
     a.href="#"+id;
@@ -99,8 +70,7 @@ function search(keepPage=false){
   }
   nav.parentElement.hidden=!totals.size;
   $("count").textContent="該当 "+matches.length.toLocaleString("ja-JP")+" 譜面";
-  page=keepPage?Math.min(page,Math.max(0,Math.ceil(matches.length/pageSize)-1)):0;
-  drawPage();
+  drawTable(matches,totals);
 }
 function notice(s,label,error){
   status($("freshness"),s,label,error);
@@ -108,7 +78,14 @@ function notice(s,label,error){
 }
 function show(s,label) {
   const firstLoad=!all.length;
-  all=indexTable(s.rows);
+  const rows=indexTable(s.rows);
+  // A live refresh often confirms the saved table. Keep its DOM and scroll position.
+  if(rows.length===all.length&&rows.every((r,i)=>{
+    const old=all[i];
+    return r.md5===old.md5&&r.level===old.level&&r.title===old.title&&
+      r.artist===old.artist&&r.comment===old.comment&&r.words===old.words;
+  }))return notice(s,label);
+  all=rows;
   const levels=[...new Set(all.map(r=>r.level))];
   for(const box of [$("lower"),$("upper")]) {
     const selected=box.value;
@@ -118,7 +95,7 @@ function show(s,label) {
   $("chart-count").textContent=all.length.toLocaleString("ja-JP");
   $("level-count").textContent=levels.length;
   notice(s,label);
-  search(true);
+  search();
   if(firstLoad&&location.hash)jump(location.hash.slice(1));
 }
 if(!window.appamadaBlockedReferrer) {
@@ -127,7 +104,10 @@ if(!window.appamadaBlockedReferrer) {
     clearTimeout(timer);
     timer=setTimeout(()=>search(),90);
   };
-  form.onreset=()=>setTimeout(()=>search());
+  form.onreset=()=>{
+    clearTimeout(timer);
+    timer=setTimeout(search);
+  };
   addEventListener("hashchange",()=>jump(location.hash.slice(1)));
   loadTable(show,notice);
 }

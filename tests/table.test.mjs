@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {addedDay, dayJST, filterTable,indexTable, validate, summarize, differences, webRow} from "../table-core.js";
+import {addedDay, dayJST, filterTable,indexTable, validate, summarize, differences, webRow, weeklyTotals, monthlyChanges} from "../table-core.js";
 import {audit,baseline,combine} from "../scripts/build.mjs";
 
 const now=Date.parse("2026-12-11T15:01:00Z");
@@ -41,12 +41,42 @@ test("block bad or truncated feed before publishing",()=>{
     assert.throws(()=>validate(invalid));
   assert.throws(()=>validate(rows,100));
 });
+test("weekly totals use last observation Monday to Sunday, including year boundaries and gaps",()=>{
+  const points=[
+    {date:"2026-12-28",total:9},
+    {date:"2027-01-03",total:12},
+    {date:"2027-01-04",total:11},
+    {date:"2027-01-21",total:11}
+  ];
+  assert.deepEqual(weeklyTotals(points),[
+    {week:"2026-12-28",date:"2027-01-03",total:12},
+    {week:"2027-01-04",date:"2027-01-04",total:11},
+    {week:"2027-01-18",date:"2027-01-21",total:11}
+  ]);
+});
+test("monthly history keeps changes within a week, newest first, without inventing missing dates",()=>{
+  const points=[
+    {date:"2026-08-11",changes:[]},
+    {date:"2026-11-30",changes:[["a",null,"10-"]]},
+    {date:"2026-12-01",changes:[["a","10-","10"]]},
+    {date:"2026-12-02",changes:[["a","10",null],["b",null,"0"]]}
+  ];
+  const names=new Map([["a","Fox"],["b","Test"]]);
+  const months=monthlyChanges(points,names);
+  assert.deepEqual([...months.keys()],["2026-12","2026-11"]);
+  assert.deepEqual(months.get("2026-12"),[["a","10",null],["b",null,"0"],["a","10-","10"]]);
+  assert.deepEqual(months.get("2026-11"),[["a",null,"10-"]]);
+  assert.equal(monthlyChanges(points,names,"ＦＯＸ").get("2026-12").length,2);
+  assert.equal(monthlyChanges(points,names,"unmatched").size,0);
+});
 test("real historical changes reconcile to every total and MD5",async()=>{
   const seed=await baseline();
   audit(seed);
   assert.equal(seed.points[0].total,11386);
   assert.equal(seed.points.at(-1).total,12574);
   assert.equal(seed.points.length,25);
+  assert.deepEqual(weeklyTotals(seed.points).map(w=>w.total),[11386,12309,12505,12518,12546,12554,12574]);
+  assert.deepEqual([...monthlyChanges(seed.points).values()].map(list=>list.length),[55,309,2794]);
   assert.deepEqual(summarize(seed.points.flatMap(p=>p.changes)),{add:1255,remove:67,move:1836});
   const sample=seed.rows.map((r,i)=>({...r,title:"Chart "+i,artist:"",comment:""}));
   const current={rows:sample,checked:"2026-12-12T10:00:00Z"};

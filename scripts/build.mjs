@@ -79,9 +79,9 @@ async function main() {
   const current = local ? await json(".preview/current.json") : await fetchTable();
   const snapshot = combine(previous,current);
   await mkdir("_site",{recursive:true});
-  for (const file of ["index.html","guide.html","changelog.html","style.css","theme.js","table-core.js",
+  for (const file of ["index.html","guide.html","changelog.html","history.html","style.css","theme.js","table-core.js",
     "table.js","history.js","data.js","display.css","robots.txt","header.json","LICENSE"]) {
-    if (file==="index.html" || file==="changelog.html") {
+    if (file==="index.html" || file==="history.html") {
       // Branch-based Pages has no generated JSON; advertise it only in the built site.
       const html=await readFile(file,"utf8");
       await writeFile("_site/"+file,html.replace("</head>",'  <meta name="appamada-snapshot" content="snapshot.json">\n</head>'));

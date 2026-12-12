@@ -72,3 +72,34 @@ export function summarize(changes) {
   for (const [,from,to] of changes) counts[from === null ? "add" : to === null ? "remove" : "move"]++;
   return counts;
 }
+
+// Dates are JST calendar days. UTC arithmetic keeps Monday boundaries stable
+// in all visitor time zones, including across daylight-saving changes.
+export function weeklyTotals(points) {
+  const weeks=new Map();
+  for(const {date,total} of points){
+    const monday=new Date(date);
+    monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+    const week=monday.toISOString().slice(0,10);
+    weeks.set(week,{week,date,total});
+  }
+  return [...weeks.values()];
+}
+
+export function monthlyChanges(points, names, query="") {
+  const terms=clean(query).split(/\s+/).filter(Boolean);
+  const months=new Map();
+  // Keep all observed changes, including repeated changes to the same chart.
+  for(let i=points.length-1;i>0;i--){
+    const {date,changes}=points[i],month=date.slice(0,7);
+    for(const change of changes){
+      if(terms.length){
+        const text=clean((names.get(change[0])||"")+" "+change[0]);
+        if(!terms.every(t=>text.includes(t)))continue;
+      }
+      if(!months.has(month))months.set(month,[]);
+      months.get(month).push(change);
+    }
+  }
+  return months;
+}
