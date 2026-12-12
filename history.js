@@ -146,9 +146,12 @@ function graph(){
   detail();
 }
 function notice(s,label,error){
-  status($("history-state"),s,label,error);
+  const end=points.at(-1)?.date;
+  status($("history-state"),s,end?"履歴は "+end+" まで ・ "+label:label,error);
 }
 function show(s,label){
+  const selected=points[Number($("period").value)]?.date;
+  const scroll=$("graph").scrollLeft;
   names=new Map([...Object.entries(s.former||{}),...s.rows.map(r=>[r.md5,r.title])]);
   const grouped=new Map();
   for(const row of s.rows){
@@ -161,19 +164,22 @@ function show(s,label){
   points=s.points||[];
   const measured=points.length>1;
   $("details").hidden=!measured;
-  for(const o of $("graph-mode").options)o.disabled=!measured&&o.value!=="month";
+  for(const o of $("graph-mode").options)o.disabled=o.value==="month"?!months.length:!measured;
+  if(measured&&!months.length&&$("graph-mode").value==="month")$("graph-mode").value="delta";
   if(!measured)$("graph-mode").value="month";
   const options=[];
   for(let i=points.length-1;i>0;i--)options.push(new Option(range(i)+"　"+num(points[i].changes.length)+"件",i));
   $("period").replaceChildren(...options);
-  const last=points.findLastIndex(p=>p.changes.length);
+  const keep=points.findIndex(p=>p.date===selected);
+  const last=keep>0?keep:points.findLastIndex(p=>p.changes.length);
   if(last>0)$("period").value=last;
   $("event-query").disabled=!measured;
   notice(s.historyDate?{checked:s.historyDate}:s,measured?(s.historyDate?"履歴は前回の配信分まで":label):"比較履歴を取得できないため登録月別のみ表示");
   graph();
+  if(keep>0)$("graph").scrollLeft=scroll;
 }
 $("period").onchange=$("kind").onchange=detail;
 $("event-query").oninput=detail;
 $("graph-mode").onchange=$("scope").onchange=graph;
 $("more").onclick=more;
-loadTable(show,notice);
+loadTable(show,notice,{history:true});

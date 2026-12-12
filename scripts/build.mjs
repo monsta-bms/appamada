@@ -81,7 +81,11 @@ async function main() {
   await mkdir("_site",{recursive:true});
   for (const file of ["index.html","guide.html","changelog.html","style.css","theme.js","table-core.js",
     "table.js","history.js","data.js","display.css","robots.txt","header.json","LICENSE"]) {
-    await copyFile(file,"_site/"+file);
+    if (file==="index.html" || file==="changelog.html") {
+      // Branch-based Pages has no generated JSON; advertise it only in the built site.
+      const html=await readFile(file,"utf8");
+      await writeFile("_site/"+file,html.replace("</head>",'  <meta name="appamada-snapshot" content="snapshot.json">\n</head>'));
+    } else await copyFile(file,"_site/"+file);
   }
   await writeFile("_site/snapshot.json",JSON.stringify(snapshot));
   console.log(snapshot.checked,snapshot.rows.length,"charts,",snapshot.points.length,"observations");
