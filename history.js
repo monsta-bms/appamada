@@ -69,12 +69,28 @@ function drawGraph(){
 }
 new ResizeObserver(drawGraph).observe(graph);
 
+function jumpToMonth(){
+  if(!/^#month-\d{4}-\d{2}$/.test(location.hash))return;
+  $(location.hash.slice(1))?.scrollIntoView({behavior:"instant",block:"start"});
+}
+let firstList=true;
 function drawChanges(){
   const groups=monthlyChanges(points,names,query.value);
   const fragment=document.createDocumentFragment();
+  const years=new Map();
   for(const [month,changes] of groups){
     const [year,m]=month.split("-");
     const section=el("section","","change-month");
+    section.id="month-"+month;
+    if(!years.has(year)){
+      const row=el("div");
+      row.append(el("strong",year+"年"));
+      years.set(year,row);
+    }
+    const jump=el("a",Number(m)+"月");
+    jump.href="#"+section.id;
+    jump.setAttribute("aria-label",year+"年"+Number(m)+"月へ移動");
+    years.get(year).append(jump);
     const heading=el("h3",year+"年"+Number(m)+"月");
     const {add,move,remove}=summarize(changes);
     heading.append(el("small","追加 "+num(add)+"　変更 "+num(move)+"　削除 "+num(remove)));
@@ -94,7 +110,11 @@ function drawChanges(){
     fragment.append(section);
   }
   if(!groups.size)fragment.append(el("p",clean(query.value)?"一致する譜面はありません。":"まだ変更はありません。"));
+  $("month-nav").replaceChildren(...years.values());
+  $("month-nav").hidden=!groups.size;
   $("events").replaceChildren(fragment);
+  if(firstList)jumpToMonth();
+  firstList=false;
 }
 
 function notice(s,label,error){
