@@ -1,0 +1,3 @@
+# Pages artifacts contain a copy of the public table; never commit it.
+/_site/
+/.preview/

@@ -1,0 +1,45 @@
+name: Build difficulty table
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: "First run only: refuse if a published snapshot exists"
+        type: boolean
+        default: false
+  push:
+    branches: [master]
+  schedule:
+    - cron: '17,47 * * * *'
+concurrency:
+  group: appamada-pages
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  build:
+    if: vars.APPAMADA_PAGES_ENABLED == 'true' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node --test tests/*.test.mjs
+      - name: Generate and validate snapshot before replacing Pages
+        run: node scripts/build.mjs ${{ inputs.bootstrap && '--initial' || '' }}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -6,7 +6,9 @@
   <meta name="robots" content="noindex">
   <meta name="bmstable" content="header.json">
   <title>不放逸</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="display.css">
   <style>html.blocked-referrer body{visibility:hidden}</style>
   <script>
     function isBlockedReferrer(referrer){if(!referrer)return false;try{const hostname=new URL(referrer).hostname.toLowerCase().replace(/\.$/,"");return hostname==="darksabun.club"||hostname.endsWith(".darksabun.club")}catch{return false}}
@@ -37,8 +39,9 @@
         <div class="hero-actions">
           <a class="button button-primary" href="https://raw.githubusercontent.com/monsta-bms/appamada-tools/main/dist/appamada_bmsir_submit.user.js">Userscriptを導入</a>
           <a class="button" href="guide.html">申請方法を見る</a>
+          <a class="button" href="changelog.html#charts">譜面の増減を見る</a>
         </div>
-        <div class="notice"><strong>案内</strong><span>BMSIRの譜面ページから、右クリックで新規譜面・難易度変更の申請ができます。<span class="notice-warning">注意: darksabun関係者の関与はお断りしています。</span></span></div>
+        <div class="notice"><strong>案内</strong><span>BMS-IRの譜面ページや曲名リンクから、右クリックで新規譜面・難易度変更・削除の申請ができます。<span class="notice-warning">注意: darksabun関係者の関与はお断りしています。</span></span></div>
       </div>
       <div class="hero-stats" aria-label="難易度表の統計">
         <div class="stat"><span class="stat-value" id="chart-count">—</span><span class="stat-label">登録譜面</span></div>
@@ -48,6 +51,17 @@
 
     <section class="table-section" aria-labelledby="table-heading">
       <div class="section-heading"><div><p class="eyebrow">Table</p><h2 id="table-heading">難易度表</h2></div><p>タイトルを押すとBMS-IRの譜面ページを開きます。</p></div>
+      <form id="filters" class="filters" role="search">
+        <label class="query">譜面検索<input id="query" type="search" placeholder="曲名・artist・コメント・MD5（空白で絞り込み）" autocomplete="off"></label>
+        <label>下限<select id="lower"><option value="">指定なし</option></select></label>
+        <label>上限<select id="upper"><option value="">指定なし</option></select></label>
+        <label>追加日<select id="days"><option value="0">全期間</option><option value="3">直近3日</option><option value="7">直近7日</option><option value="30">直近30日</option></select></label>
+        <label><input type="checkbox" id="unrated">未査定のみ</label>
+        <label><input type="checkbox" id="hide">隔離を除外</label>
+        <label><input type="checkbox" id="expand">全件表示</label>
+        <button type="reset" class="button">クリア</button>
+      </form>
+      <div class="result-line"><output id="count" aria-live="polite"></output><span id="freshness" role="status">取得中…</span></div>
       <div class="level-nav-wrap"><div class="level-nav" id="level-nav" aria-label="レベル移動"></div></div>
       <div class="table-card"><div class="table-scroll">
         <table class="difficulty-table" id="table_int">
@@ -63,36 +77,8 @@
 <script>
 (function(){
   if(window.appamadaBlockedReferrer){document.title="Access denied";document.body.innerHTML='<main class="shell"><section class="guide-section"><h1>Access denied</h1><p>この参照元からのアクセスは許可されていません。</p></section></main>';document.documentElement.classList.remove("blocked-referrer");return;}
-  const body=document.getElementById("table-body"), nav=document.getElementById("level-nav");
-  const text=(v)=>String(v??"");
-  const monthNumber=Object.freeze({Jan:"01",Feb:"02",Mar:"03",Apr:"04",May:"05",Jun:"06",Jul:"07",Aug:"08",Sep:"09",Oct:"10",Nov:"11",Dec:"12"});
-  const comment=(v)=>{const value=text(v);const match=value.match(/^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}) (\d{4}) \d{2}:\d{2}:\d{2} GMT[+-]\d{4}(?: \([^)]*\))?$/);return match?`${match[3]}/${monthNumber[match[1]]}/${match[2].padStart(2,"0")}`:value;};
-  const md5=(v)=>text(v).trim().toLowerCase();
-  const isValidMd5=(v)=>/^[0-9a-f]{32}$/.test(v);
-  const safeId=(level)=>"level-"+encodeURIComponent(level).replace(/%/g,"-");
-  const td=(className,value)=>{const el=document.createElement("td");el.className=className;el.textContent=text(value);return el;};
-  async function load(){
-    try{
-      const header=await fetch(document.querySelector('meta[name="bmstable"]').content,{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("header");return r.json()});
-      const info=await fetch(header.data_url,{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("data");return r.json()});
-      render(info,header.symbol||"");
-    }catch(error){console.error("[appamada] table load failed",error);body.innerHTML='<tr><td colspan="4" class="table-message table-message-error">難易度表を読み込めませんでした。時間を置いて再読み込みしてください。</td></tr>';}
-  }
-  function render(info,mark){
-    body.replaceChildren();nav.replaceChildren();
-    const groups=[];let current=null;
-    for(const item of info){if(!current||current.level!==item.level){current={level:item.level,items:[]};groups.push(current)}current.items.push(item)}
-    const frag=document.createDocumentFragment();let stripeIndex=0;
-    for(const group of groups){
-      const id=safeId(group.level);
-      const chip=document.createElement("a");chip.className="level-chip";chip.href="#"+id;chip.textContent=mark+group.level;nav.appendChild(chip);
-      const sep=document.createElement("tr");sep.className="level-divider";sep.id=id;const cell=document.createElement("td");cell.colSpan=4;cell.append(document.createTextNode(mark+group.level));const count=document.createElement("span");count.className="level-count";count.textContent=`(${group.items.length}譜面)`;cell.appendChild(count);sep.appendChild(cell);frag.appendChild(sep);
-      for(const item of group.items){const tr=document.createElement("tr");tr.classList.add("data-row",stripeIndex%2===0?"data-row-white":"data-row-gray");stripeIndex++;tr.appendChild(td("level-cell",mark+group.level));const title=document.createElement("td");title.className="title-cell";const itemMd5=md5(item.md5);if(isValidMd5(itemMd5)){const a=document.createElement("a");a.href="https://bms-ir.org/new/song?songmd5="+encodeURIComponent(itemMd5);a.target="_blank";a.rel="noopener noreferrer";a.textContent=text(item.title);title.appendChild(a)}else{title.textContent=text(item.title)}tr.appendChild(title);tr.appendChild(td("artist-cell",item.artist));tr.appendChild(td("comment-cell",comment(item.comment)));frag.appendChild(tr)}
-    }
-    body.appendChild(frag);document.getElementById("chart-count").textContent=info.length.toLocaleString("ja-JP");document.getElementById("level-count").textContent=groups.length.toLocaleString("ja-JP");
-  }
-  load();
 })();
 </script>
+<script type="module" src="table.js"></script>
 </body>
 </html>
