@@ -74,11 +74,29 @@ function jumpToMonth(){
   $(location.hash.slice(1))?.scrollIntoView({behavior:"instant",block:"start"});
 }
 let firstList=true;
+function monthLinks(months,index){
+  const links=el("span","","month-links");
+  for(const [symbol,target] of [["▲",months[index-1]],["▼",months[index+1]]]){
+    if(!target)continue;
+    const [year,month]=target.split("-");
+    const link=el("a",symbol);
+    link.href="#month-"+target;
+    link.title=year+"年"+Number(month)+"月へ移動";
+    link.setAttribute("aria-label",link.title);
+    links.append(link);
+  }
+  const top=el("a","ページトップ");
+  top.href="#trend-heading";
+  links.append(top);
+  return links;
+}
 function drawChanges(){
   const groups=monthlyChanges(points,names,query.value);
   const fragment=document.createDocumentFragment();
   const years=new Map();
-  for(const [month,changes] of groups){
+  const months=[...groups.keys()];
+  for(const [index,month] of months.entries()){
+    const changes=groups.get(month);
     const [year,m]=month.split("-");
     const section=el("section","","change-month");
     section.id="month-"+month;
@@ -94,6 +112,7 @@ function drawChanges(){
     const heading=el("h3",year+"年"+Number(m)+"月");
     const {add,move,remove}=summarize(changes);
     heading.append(el("small","追加 "+num(add)+"　変更 "+num(move)+"　削除 "+num(remove)));
+    heading.append(monthLinks(months,index));
     const list=el("ul");
     for(const [id,from,to] of changes){
       const row=el("li"),title=el("a",names.get(id)||id);

@@ -48,10 +48,12 @@ select,input[type=search]{height:36px;border:1px solid #9daaba;border-radius:6px
 #month-nav div{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
 #month-nav strong::after{content:"›";margin-left:12px;color:var(--muted)}
 #month-nav a{color:var(--link);padding:3px 0;text-underline-offset:3px;white-space:nowrap}
-.change-month{scroll-margin-top:80px}
+.change-month,#trend-heading{scroll-margin-top:80px}
 #history-state:empty{display:none}
 .change-month h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:25px 0 6px;font-size:1.12rem}
 .change-month small{font-weight:500;color:var(--muted);font-size:.84rem}
+.month-links{display:inline-flex;align-items:center;gap:6px;font-size:.84rem;font-weight:500}
+.month-links a{min-width:24px;line-height:26px;text-align:center;white-space:nowrap}
 .change-month ul{list-style:none;margin:0;padding:0;background:var(--surface);border-block:1px solid var(--line)}
 .change-month li{display:grid;grid-template-columns:44px 150px minmax(0,1fr);gap:6px;padding:8px 14px;overflow-wrap:anywhere}
 .change-month li+li{border-top:1px solid var(--line)}
@@ -86,7 +88,7 @@ select,input[type=search]{height:36px;border:1px solid #9daaba;border-radius:6px
   .nav-link{font-size:.76rem;padding:0 5px}
   .brand-text{display:inline}
   .theme-switch{margin-left:auto;min-height:30px}
-  .level-divider,.change-month{scroll-margin-top:104px}
+  .level-divider,.change-month,#trend-heading{scroll-margin-top:104px}
   .filters{padding:10px;gap:6px 12px}
   .filters .query{display:block}
   .query input{display:block;width:100%;font-size:16px;margin-top:4px}
